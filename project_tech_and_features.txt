@@ -1,0 +1,201 @@
+
+=======================================================================
+        EYESIGHT AI — Technology Stack & Project Features
+        Vision Transformer-Based Retinal Disease Detection
+=======================================================================
+
+-----------------------------------------------------------------------
+                        TECHNOLOGIES USED
+-----------------------------------------------------------------------
+
+════════════════════════════
+  A. MODEL / AI LAYER
+════════════════════════════
+
+  Framework        : TensorFlow >= 2.13.0 / Keras >= 2.13.0
+  Architecture     : Vision Transformer (ViT-B16)
+                     - Pre-trained on ImageNet-21k
+                     - Loaded via vit-keras == 0.1.0
+  Fallback Model   : EfficientNetV2B0 (Keras built-in, if vit-keras unavailable)
+  Transfer Learning: Two-phase training
+                       Phase 1 (Warm-up)   : Backbone frozen, LR = 1e-3, 10 epochs
+                       Phase 2 (Fine-tune) : Top-4 layers unfrozen, LR = 5e-5, 20 epochs
+  Optimizer        : Adam with CategoricalCrossentropy (label smoothing = 0.1)
+  Metrics          : Accuracy, AUC-ROC
+  Callbacks        : ModelCheckpoint, EarlyStopping, ReduceLROnPlateau, CSVLogger
+  Class Balancing  : Computed class weights (scikit-learn)
+
+  Explainability
+  ──────────────
+  - Grad-CAM             : Gradient-weighted class activation maps (for CNN backbones)
+  - Gradient Saliency    : |∂score/∂input| averaged over channels (for ViT)
+  - Attention Rollout    : Self-attention propagation across Transformer blocks (ViT)
+  - JET Colormap Overlay : OpenCV color mapping for heatmap visualization
+
+  Packages Used
+  ─────────────
+  - tensorflow >= 2.13.0
+  - keras >= 2.13.0
+  - vit-keras == 0.1.0
+  - scikit-learn >= 1.3.0
+  - scipy >= 1.11.0
+  - numpy >= 1.24.0
+  - pandas >= 2.0.0
+
+
+════════════════════════════
+  B. BACKEND / PROCESSING
+════════════════════════════
+
+  Language         : Python 3.x
+  Image Processing : OpenCV (opencv-python-headless >= 4.8.0)
+                     Pillow (PIL) >= 10.0.0
+  Data Pipeline    : tf.data.Dataset with AUTOTUNE prefetching & parallel mapping
+  Data Splitting   : Stratified 70% Train / 15% Validation / 15% Test split
+  Data Augmentation: Random horizontal flip, vertical flip, brightness & contrast jitter
+  Dataset Download : Kaggle CLI (kaggle >= 1.5.16)
+  Progress Logging : tqdm >= 4.66.0
+
+  Detectable Disease Classes
+  ──────────────────────────
+  0 — Normal
+  1 — Diabetic Retinopathy
+  2 — Glaucoma
+  3 — Cataract
+  4 — AMD (Age-related Macular Degeneration)
+
+  Packages Used
+  ─────────────
+  - opencv-python-headless >= 4.8.0
+  - Pillow >= 10.0.0
+  - numpy >= 1.24.0
+  - scikit-learn >= 1.3.0
+  - scipy >= 1.11.0
+  - tqdm >= 4.66.0
+  - pandas >= 2.0.0
+  - kaggle >= 1.5.16
+
+
+════════════════════════════
+  C. FRONTEND / WEB APP
+════════════════════════════
+
+  Framework        : Streamlit >= 1.28.0
+  Styling          : Custom CSS injected via st.markdown()
+                     - Google Fonts (Inter)
+                     - Glassmorphism cards
+                     - Gradient hero headers
+                     - Color-coded result cards (per disease class)
+                     - Confidence progress bars
+  Visualization    : Matplotlib >= 3.7.0 (training curves, architecture diagram, confusion matrix)
+                     Seaborn >= 0.12.0 (heatmap styling)
+                     Streamlit native line charts (interactive accuracy/loss)
+  Pages            : 3 pages via sidebar radio navigation
+                       1. Diagnosis       — Upload image & run inference
+                       2. Model Metrics   — Training curves & evaluation results
+                       3. About           — Architecture info & technology stack
+  Image Upload     : Supports JPG, JPEG, PNG, BMP, TIFF, WEBP formats
+  Model Caching    : @st.cache_resource to avoid repeated model loads
+
+  Packages Used
+  ─────────────
+  - streamlit >= 1.28.0
+  - matplotlib >= 3.7.0
+  - seaborn >= 0.12.0
+  - Pillow >= 10.0.0
+
+
+-----------------------------------------------------------------------
+                        PROJECT FEATURES
+-----------------------------------------------------------------------
+
+  1. RETINAL DISEASE CLASSIFICATION
+     - Classifies fundus retinal images into 5 categories:
+       Normal, Diabetic Retinopathy, Glaucoma, Cataract, AMD
+     - Uses Vision Transformer (ViT-B16) with ImageNet-21k pre-training
+     - Outputs top predicted class + confidence score (0%–100%)
+     - Displays per-class probability breakdown with visual progress bars
+
+  2. GRAD-CAM EXPLAINABILITY HEATMAP
+     - Generates a colored heatmap overlay on the uploaded image
+     - Shows which regions of the retina influenced the model's decision
+     - Supports three techniques: Grad-CAM, Gradient Saliency, Attention Rollout
+     - Auto-selects the best method based on backbone type (CNN vs ViT)
+     - Demo heatmap (radial gradient) available when no trained model is loaded
+
+  3. TRANSFER LEARNING WITH TWO-PHASE TRAINING
+     - Phase 1: Frozen backbone warm-up (fast head training)
+     - Phase 2: Partial fine-tuning (top-4 backbone layers unfrozen)
+     - Handles class imbalance with computed class weights
+     - Saves best model checkpoint automatically via EarlyStopping
+
+  4. TRAINING METRICS & VISUALIZATION
+     - Accuracy and loss curves plotted for warm-up + fine-tune phases
+     - Confusion matrix saved as PNG
+     - Per-class classification report (Precision, Recall, F1-Score)
+     - Training history exported as CSV
+     - Interactive Streamlit line charts for accuracy and loss
+
+  5. DEMO MODE (NO MODEL REQUIRED)
+     - App runs without a trained model
+     - Synthetic predictions based on image pixel statistics
+     - Synthetic radial gradient heatmap displayed
+     - Clear "Demo Mode" banner informs the user
+
+  6. MULTI-PAGE WEB APPLICATION (STREAMLIT)
+     - Page 1 – Diagnosis     : Upload image, predict, view heatmap
+     - Page 2 – Model Metrics : View training curves, confusion matrix, report
+     - Page 3 – About         : Architecture info, dataset details, tech stack
+
+  7. DATASET PIPELINE
+     - Auto-discovers class folders from dataset/ directory
+     - Supports Kaggle dataset download via CLI
+     - Stratified 70/15/15 train/val/test split
+     - Data augmentation: flips, brightness, contrast jitter
+     - Optimized tf.data pipeline with prefetching and parallel mapping
+
+  8. RICH UI/UX DESIGN
+     - Dark-themed hero header with gradient background
+     - Disease-specific color coding (green=Normal, red=DR, orange=Glaucoma, etc.)
+     - Disease icons and descriptions for each prediction
+     - Visual architecture diagram rendered with Matplotlib
+     - Sidebar with model status indicator and detectable conditions list
+
+  9. PRODUCTION-READY STRUCTURE
+     - Clean modular codebase: app.py / training_script.py / heatmap.py
+     - GPU auto-detection and memory growth configuration
+     - Headless Matplotlib backend (Agg) for server compatibility
+     - Compatible with Google Colab and local machines (GPU recommended)
+
+  10. MEDICAL DISCLAIMER
+      - App clearly states it is for research and educational purposes only
+      - Advises users to consult a qualified ophthalmologist for clinical diagnosis
+
+-----------------------------------------------------------------------
+              PROJECT FILE STRUCTURE OVERVIEW
+-----------------------------------------------------------------------
+
+  EYESIGHT_AI/
+  ├── app.py                  ← Streamlit web application (frontend)
+  ├── training_script.py      ← Model training pipeline (backend/model)
+  ├── heatmap.py              ← Grad-CAM & explainability module (model)
+  ├── requirements.txt        ← Python dependencies
+  ├── README.md               ← Project documentation
+  ├── dataset/                ← Training images (user-downloaded)
+  │   ├── Normal/
+  │   ├── Diabetic_Retinopathy/
+  │   ├── Glaucoma/
+  │   ├── Cataract/
+  │   └── AMD/
+  └── model/
+      ├── vit_model.keras     ← Trained model (generated after training)
+      └── metrics/
+          ├── training_curves.png
+          ├── confusion_matrix.png
+          ├── classification_report.txt
+          └── training_history.csv
+
+-----------------------------------------------------------------------
+  Generated for: EYESIGHT AI Project
+  Date         : 2026-02-24
+=======================================================================
