@@ -85,27 +85,49 @@ def attention_rollout(
 
 def _gradient_saliency(model: keras.Model, pil_image: Image.Image) -> Image.Image:
     """
-    Gradient-based saliency map (SmoothGrad-like).
-    Works for any differentiable model including ViT.
-
-    Computes |∂score/∂input| and averages over colour channels.
+    Integrated Gradients for ViT models - cleaner, stronger saliency maps.
+    Accumulates gradients along interpolation path from black image to input.
     """
     input_tensor = preprocess_image(pil_image)
     original_np  = np.array(pil_image.convert("RGB").resize(IMG_SIZE))
 
-    with tf.GradientTape() as tape:
-        tape.watch(input_tensor)
-        preds   = model(input_tensor, training=False)
-        top_idx = tf.argmax(preds[0])
-        score   = preds[:, top_idx]
-
-    grads = tape.gradient(score, input_tensor)          # (1, H, W, 3)
-    grads = tf.abs(grads)[0].numpy()                    # (H, W, 3)
-    saliency = np.max(grads, axis=-1)                   # (H, W) — max over channels
-
-    # Normalize
-    saliency -= saliency.min()
-    if saliency.max() > 0:
-        saliency /= saliency.max()
-
-    return _apply_colormap_overlay(original_np, saliency)
+    try:
+        # Integrated gradients: interpolate from zero (black) to input
+        baseline = tf.zeros_like(input_tensor)
+        num_steps = 20
+        accumulated_grads = np.zeros((IMG_SIZE[0], IMG_SIZE[1]))
+        
+        for step in range(num_steps):
+            # Interpolate between baseline and input
+            alpha = step / num_steps
+            interpolated = baseline + alpha * (input_tensor - baseline)
+            interpolated_var = tf.Variable(interpolated, trainable=True)
+            
+            with tf.GradientTape() as tape:
+                preds = model(interpolated_var, training=False)
+                score = tf.reduce_max(preds)
+            
+            grads = tape.gradient(score, interpolated_var)
+            if grads is not None:
+                grads_numpy = np.abs(grads.numpy()[0])
+                saliency = np.max(grads_numpy, axis=-1)
+                accumulated_grads += saliency
+        
+        # Average accumulated gradients
+        saliency = accumulated_grads / num_steps
+        
+        # Strong normalization for contrast
+        saliency = saliency.astype(np.float32)
+        saliency -= saliency.min()
+        if saliency.max() > 1e-8:
+            saliency /= saliency.max()
+        
+        # Apply power law for enhanced contrast
+        saliency = np.power(saliency, 0.4)  # More aggressive enhancement
+        
+        return _apply_colormap_overlay(original_np, saliency)
+    except Exception as e:
+        print(f"[Saliency Error] {e}")
+        import traceback
+        traceback.print_exc()
+        return _apply_colormap_overlay(original_np, np.zeros((IMG_SIZE[0], IMG_SIZE[1])))

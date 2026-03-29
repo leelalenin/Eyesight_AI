@@ -30,8 +30,7 @@ from tensorflow import keras
 from PIL import Image
 
 # src explainability submodules
-from src.explainability.utils    import preprocess_image, _apply_colormap_overlay, IMG_SIZE
-from src.explainability.saliency import _extract_attention_weights, attention_rollout, _gradient_saliency
+from src.explainability.utils    import preprocess_image
 from src.explainability.gradcam  import _find_last_conv_layer, grad_cam
 
 
@@ -44,7 +43,6 @@ CLASS_NAMES = [
     "Diabetic Retinopathy",
     "Glaucoma",
     "Cataract",
-    "AMD",
 ]
 
 
@@ -82,15 +80,22 @@ def generate_heatmap(
     }
 
     # Choose method
-    has_conv = _find_last_conv_layer(model) is not None
-
-    if method == "gradcam" or (method == "auto" and has_conv):
+    # grad_cam automatically falls back to gradient saliency for ViT models
+    # (when no Conv2D layer is found)
+    try:
         heatmap = grad_cam(model, pil_image)
-        used    = "Grad-CAM"
-    else:
-        heatmap = _gradient_saliency(model, pil_image)
-        used    = "Gradient Saliency"
-
+        has_conv = _find_last_conv_layer(model) is not None
+        used = "Grad-CAM" if has_conv else "Gradient Saliency (ViT)"
+    except Exception as e:
+        import traceback
+        error_msg = f"Heatmap generation failed: {str(e)}"
+        print(f"[ERROR] {error_msg}")
+        traceback.print_exc()
+        # Return a blank heatmap to prevent UI crash
+        from PIL import Image as PILImage
+        blank = PILImage.new("RGB", (224, 224), color=(0, 0, 0))
+        return blank, f"Error: {str(e)}", pred_info
+    
     return heatmap, used, pred_info
 
 

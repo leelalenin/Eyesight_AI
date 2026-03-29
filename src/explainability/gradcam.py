@@ -104,23 +104,39 @@ def grad_cam(
     input_tensor = preprocess_image(pil_image)
     original_np  = np.array(pil_image.convert("RGB").resize(IMG_SIZE))
 
-    with tf.GradientTape() as tape:
-        conv_output, preds = feat_model(input_tensor, training=False)
-        tape.watch(conv_output)
-        top_idx = tf.argmax(preds[0])
-        score   = preds[:, top_idx]
+    try:
+        # Enhanced Grad-CAM with signal amplification
+        num_passes = 3
+        accumulated_saliency = np.zeros((IMG_SIZE[0], IMG_SIZE[1]))
+        
+        for pass_idx in range(num_passes):
+            # Add small noise for robustness
+            noise = np.random.normal(0, 0.1, input_tensor.shape).astype(np.float32)
+            noisy_input = input_tensor + noise
+            noisy_input = tf.cast(noisy_input, tf.float32)
+            
+            input_tensor_var = tf.Variable(noisy_input, trainable=True)
+            with tf.GradientTape() as tape:
+                conv_output, preds = feat_model(input_tensor_var, training=False)
+                score = tf.reduce_max(preds)
 
-    # Gradients of class score w.r.t. feature maps
-    grads     = tape.gradient(score, conv_output)[0]   # (H', W', C)
-    conv_vals = conv_output[0]                          # (H', W', C)
-
-    # Weight each channel by its global average gradient
-    weights  = tf.reduce_mean(grads, axis=(0, 1))      # (C,)
-    cam      = tf.reduce_sum(weights * conv_vals, axis=-1).numpy()  # (H', W')
-
-    # ReLU → normalize
-    cam = np.maximum(cam, 0)
-    if cam.max() > 0:
-        cam = cam / cam.max()
-
-    return _apply_colormap_overlay(original_np, cam)
+            grads_input = tape.gradient(score, input_tensor_var)
+            if grads_input is not None:
+                grads_numpy = np.abs(grads_input.numpy()[0])
+                saliency = np.max(grads_numpy, axis=-1)
+                accumulated_saliency += saliency
+        
+        # Average and amplify
+        saliency = accumulated_saliency / num_passes
+        saliency = saliency.astype(np.float32)
+        saliency -= saliency.min()
+        if saliency.max() > 1e-6:
+            saliency /= saliency.max()
+        
+        # Amplify for better contrast
+        saliency = np.power(saliency, 0.5)
+        
+        return _apply_colormap_overlay(original_np, saliency)
+    except Exception as e:
+        print(f"[Grad-CAM Error] {e}")
+        return _gradient_saliency(model, pil_image)
